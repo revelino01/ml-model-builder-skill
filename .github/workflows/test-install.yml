@@ -119,6 +119,42 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
           if (-not (Test-Path (Join-Path $env:USERPROFILE '.agents\skills\ml-model-builder\SKILL.md'))) { throw 'Codex copy missing' }
           if (-not (Test-Path (Join-Path $env:USERPROFILE '.gemini\config\skills\ml-model-builder\SKILL.md'))) { throw 'Antigravity copy missing' }
+      - name: Unix-style options
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-unix-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          .\install.ps1 --agent codex,agy
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.agents\skills\ml-model-builder\SKILL.md'))) { throw 'Codex copy missing' }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.gemini\config\skills\ml-model-builder\SKILL.md'))) { throw 'Antigravity copy missing' }
+          $out = .\install.ps1 --agent=hermes --list 6>&1 | Out-String
+          if ($out -notmatch 'Hermes Agent') { throw "List output: $out" }
+          .\install.ps1 -a pi --agent claude
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.claude\skills\ml-model-builder\SKILL.md'))) { throw 'Claude copy missing' }
+          .\install.ps1 --agent all --uninstall
+          if (Get-ChildItem $env:USERPROFILE -Recurse -Filter SKILL.md) { throw 'Uninstall left copies' }
+          $repo = (Get-Location).Path
+          $proj = Join-Path $env:RUNNER_TEMP "proj-unix-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $proj -Force | Out-Null
+          Set-Location $proj
+          & (Join-Path $repo 'install.ps1') --agent opencode --project
+          if (-not (Test-Path '.opencode\skills\ml-model-builder\SKILL.md')) { throw 'Missing .opencode copy' }
+          & (Join-Path $repo 'install.ps1') --agent opencode --project --uninstall
+          if (Get-ChildItem . -Recurse -Filter SKILL.md) { throw 'Uninstall left copies' }
+          ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'install.ps1') --agent codex,pi --project
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+          if (-not (Test-Path '.agents\skills\ml-model-builder\SKILL.md')) { throw 'Missing .agents copy from -File' }
+          $failed = $false
+          try { & (Join-Path $repo 'install.ps1') --bogus } catch { $failed = $true }
+          if (-not $failed) { throw 'Bad option accepted' }
+      - name: Remote install (iex with options)
+        run: |
+          $repo = (Get-Location).Path
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-iexopt-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          Set-Location $env:RUNNER_TEMP
+          iex "& { $(Get-Content -Raw (Join-Path $repo 'install.ps1')) } --agent codex,agy"
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.agents\skills\ml-model-builder\SKILL.md'))) { throw 'Codex copy missing' }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.gemini\config\skills\ml-model-builder\SKILL.md'))) { throw 'Antigravity copy missing' }
       - name: Remote install (scriptblock) into a project
         run: |
           $repo = (Get-Location).Path

@@ -18,7 +18,7 @@ The skill itself is [`skills/ml-model-builder/SKILL.md`](skills/ml-model-builder
 
 The installer copies `skills/ml-model-builder` into the skills folder of the agent you pick. Claude Code is the default. Every supported agent reads `SKILL.md` skills natively, so the same file is installed for all of them with no changes.
 
-| `--agent` / `-Agent` | Agent | Personal folder | Project folder (`--project` / `-Project`) |
+| `--agent` | Agent | Personal folder | Project folder (`--project`) |
 | --- | --- | --- | --- |
 | `claude` (default) | Claude Code | `~/.claude/skills` | `.claude/skills` |
 | `agy` (or `antigravity`) | Google Antigravity | `~/.gemini/config/skills` | `.agents/skills` |
@@ -35,21 +35,13 @@ Notes:
 - **Shared folders:** Codex and Pi both read `~/.agents/skills`, so they share one copy. In a project, Antigravity, Hermes Agent, Codex and Pi all read `.agents/skills`.
 - **OpenCode** also reads the Claude Code and `.agents` skill folders. When you install for OpenCode together with an agent that uses one of those folders, the installer doesn't make a separate OpenCode copy, so the skill isn't listed twice.
 - **Hermes Agent** only loads project skills after you trust the project: run `hermes skills trust` in it. On Windows, Hermes usually runs inside WSL, so run `install.sh` there.
-- `--list` / `-List` shows where the skill would go without installing anything.
+- `--list` shows where the skill would go without installing anything.
 
 If a copy is already there, it's replaced and the installer says so. Restart the agent (or start a new session) afterwards.
 
 ### Windows (PowerShell)
 
-From a clone:
-
-```powershell
-git clone https://github.com/revelino01/ml-model-builder-skill.git
-cd ml-model-builder-skill
-powershell -ExecutionPolicy Bypass -File .\install.ps1                          # Claude Code, personal
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Agent codex             # another agent
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Agent all -Project      # every agent, current project
-```
+`install.ps1` takes the same options as `install.sh` (`--agent`, `--project`, `--uninstall`, `--list`). The PowerShell spellings (`-Agent`, `-Project`, ...) work too.
 
 One line, without cloning (Claude Code, personal):
 
@@ -57,11 +49,23 @@ One line, without cloning (Claude Code, personal):
 irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1 | iex
 ```
 
-One line with options (for example, Codex and Antigravity):
+One line with options (works in Windows PowerShell 5.1 and PowerShell 7):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Agent codex,agy
+iex "& { $(irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1) } --agent codex,agy"
 ```
+
+From a clone:
+
+```powershell
+git clone https://github.com/revelino01/ml-model-builder-skill.git
+cd ml-model-builder-skill
+.\install.ps1                         # Claude Code, personal
+.\install.ps1 --agent codex           # another agent
+.\install.ps1 --agent all --project   # every agent, current project
+```
+
+If Windows blocks the script, run it as `powershell -ExecutionPolicy Bypass -File .\install.ps1 --agent codex`.
 
 ### macOS / Linux
 
@@ -84,7 +88,7 @@ curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/m
 
 ### Options
 
-- `ML_SKILL_REF` (or `-Ref` in PowerShell) picks a branch or tag to download in a one-line install.
+- `--ref NAME` (or the `ML_SKILL_REF` environment variable) picks a branch or tag to download in a one-line install.
 - If you fork this repo and keep the fork private, set `GITHUB_TOKEN` (or `$env:GITHUB_TOKEN`) to a token that can read it, and `ML_SKILL_REPO` to `owner/name`.
 
 ## Install on claude.ai
@@ -106,9 +110,9 @@ Use the same `--agent` and `--project` options you installed with:
 ```
 
 ```powershell
-.\install.ps1 -Uninstall                       # Claude Code, personal
-.\install.ps1 -Agent all -Uninstall            # every agent, personal
-.\install.ps1 -Agent codex -Project -Uninstall
+.\install.ps1 --uninstall                      # Claude Code, personal
+.\install.ps1 --agent all --uninstall          # every agent, personal
+.\install.ps1 --agent codex --project --uninstall
 ```
 
 Or delete the `ml-model-builder` folder from the agent's skills folder. On claude.ai, remove it in **Settings > Capabilities > Skills**.

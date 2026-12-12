@@ -1,54 +1,104 @@
 <#
-.SYNOPSIS
   Install the ml-model-builder skill for Claude Code and other agents (Windows, or PowerShell anywhere).
 
-.DESCRIPTION
+  Takes the same options as install.sh. The PowerShell spellings (-Agent, -Project, ...) work too.
+
   From a local clone:
     .\install.ps1                         # Claude Code, personal
-    .\install.ps1 -Agent codex            # another agent
-    .\install.ps1 -Agent codex,pi         # several agents
-    .\install.ps1 -Agent all              # every supported agent
-    .\install.ps1 -Project                # current project instead of personal
-    .\install.ps1 -Uninstall              # remove it (same -Agent / -Project)
+    .\install.ps1 --agent codex           # another agent
+    .\install.ps1 --agent codex,pi        # several agents
+    .\install.ps1 --agent all             # every supported agent
+    .\install.ps1 --project               # current project instead of personal
+    .\install.ps1 --uninstall             # remove it (same --agent / --project)
 
   If scripts are blocked, run:
-    powershell -ExecutionPolicy Bypass -File .\install.ps1
+    powershell -ExecutionPolicy Bypass -File .\install.ps1 --agent codex
 
   Remote (no clone):
     irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1 | iex
-    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Agent codex -Project
-
-.PARAMETER Agent
-  Which agent(s) to install for (default: claude): claude, agy (or antigravity), hermes, codex,
-  opencode, pi, or all. Give several as a comma-separated list.
-
-.PARAMETER Project
-  Install into the current folder's project skills folder instead of your personal one.
-
-.PARAMETER Uninstall
-  Remove the skill instead of installing it.
-
-.PARAMETER List
-  Show where the skill would go, then exit.
-
-.PARAMETER Ref
-  Branch or tag to download in remote mode (default: main).
+    iex "& { $(irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1) } --agent codex --project"
 #>
-[CmdletBinding()]
-param(
-    [string[]]$Agent = @('claude'),
-    [switch]$Project,
-    [switch]$Uninstall,
-    [switch]$List,
-    [string]$Ref = 'main'
-)
 
+# A plain script (no param block) so that --agent style options reach $args.
 $ErrorActionPreference = 'Stop'
+
+$Usage = @'
+Usage: install.ps1 [--agent NAME[,NAME...]] [--project] [--uninstall] [--list] [--help]
+
+  --agent, -a   Which agent to install for (default: claude). One of:
+                  claude    Claude Code
+                  agy       Google Antigravity (alias: antigravity)
+                  hermes    Hermes Agent
+                  codex     OpenAI Codex
+                  opencode  OpenCode
+                  pi        Pi coding agent
+                  all       every agent above
+                Separate several with commas, or repeat the option.
+  --project     Install into the current folder's project skills folder
+                instead of your personal one.
+  --uninstall   Remove the skill instead of installing it.
+  --list        Show where the skill would go, then exit.
+  --ref NAME    Branch or tag to download in remote mode (default: main).
+  --help        Show this help.
+
+PowerShell spellings work too: -Agent, -Project, -Uninstall, -List, -Ref.
+'@
+
+# PowerShell hands "--agent codex,pi" over as an array; turn it back into "codex,pi".
+$Tokens = New-Object System.Collections.Generic.List[string]
+foreach ($arg in $args) {
+    if ($null -eq $arg) { continue }
+    if ($arg -is [array]) { $Tokens.Add((@($arg) -join ',')) } else { $Tokens.Add([string]$arg) }
+}
+
+$Agent = New-Object System.Collections.Generic.List[string]
+$Project = $false
+$Uninstall = $false
+$List = $false
+$Ref = $null
+$Help = $false
+
+$i = 0
+while ($i -lt $Tokens.Count) {
+    $tok = $Tokens[$i]
+    $name = $tok
+    $value = $null
+    if ($tok -match '^(--?[A-Za-z?]+)[=:](.*)$') { $name = $Matches[1]; $value = $Matches[2] }
+    switch ($name.ToLowerInvariant()) {
+        { $_ -in '--agent', '-agent', '-a' } {
+            if (-not $value) {
+                $i++
+                if ($i -ge $Tokens.Count) { throw '--agent needs a value.' }
+                $value = $Tokens[$i]
+                # Also take "codex, pi" written with spaces after commas.
+                while ($value.EndsWith(',') -and ($i + 1) -lt $Tokens.Count) { $i++; $value += $Tokens[$i] }
+            }
+            $Agent.Add($value)
+        }
+        { $_ -in '--project', '-project', '-p' } { $Project = $true }
+        { $_ -in '--uninstall', '-uninstall', '-u' } { $Uninstall = $true }
+        { $_ -in '--list', '-list' } { $List = $true }
+        { $_ -in '--ref', '-ref' } {
+            if (-not $value) {
+                $i++
+                if ($i -ge $Tokens.Count) { throw '--ref needs a value.' }
+                $value = $Tokens[$i]
+            }
+            $Ref = $value
+        }
+        { $_ -in '--help', '-help', '-h', '-?', '/?' } { $Help = $true }
+        default { Write-Host $Usage; throw "Unknown option: $tok" }
+    }
+    $i++
+}
+if ($Help) { Write-Host $Usage; return }
+if ($Agent.Count -eq 0) { $Agent.Add('claude') }
 
 $SkillName = 'ml-model-builder'
 $Repo = 'revelino01/ml-model-builder-skill'
 if ($env:ML_SKILL_REPO) { $Repo = $env:ML_SKILL_REPO }
-if ($env:ML_SKILL_REF -and -not $PSBoundParameters.ContainsKey('Ref')) { $Ref = $env:ML_SKILL_REF }
+if (-not $Ref) { $Ref = $env:ML_SKILL_REF }
+if (-not $Ref) { $Ref = 'main' }
 
 $Supported = @('claude', 'agy', 'hermes', 'codex', 'opencode', 'pi')
 $Labels = @{

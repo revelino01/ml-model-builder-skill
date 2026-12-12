@@ -37,6 +37,7 @@ Usage: install.sh [--agent NAME[,NAME...]] [--project] [--uninstall] [--list] [-
                 instead of your personal one.
   --uninstall   Remove the skill instead of installing it.
   --list        Show where the skill would go, then exit.
+  --ref NAME    Branch or tag to download in remote mode (default: main).
   --help        Show this help.
 
 Environment:
@@ -71,6 +72,10 @@ while [ $# -gt 0 ]; do
     --project|-p) scope="project" ;;
     --uninstall|-u) action="uninstall" ;;
     --list) list_only=1 ;;
+    --ref)
+      [ $# -ge 2 ] || { echo "--ref needs a value." >&2; exit 2; }
+      REF="$2"; shift ;;
+    --ref=*) REF="${1#--ref=}" ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
