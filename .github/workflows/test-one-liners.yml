@@ -1,0 +1,48 @@
+name: Test public one-line installs
+
+# Runs the exact one-line commands from the README, with no token.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/test-one-liners.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bash:
+    runs-on: ubuntu-latest
+    steps:
+      - name: curl | bash (personal and project)
+        run: |
+          export HOME="$(mktemp -d)"; cd "$(mktemp -d)"
+          curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash
+          test -f "$HOME/.claude/skills/ml-model-builder/SKILL.md"
+          curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash -s -- --project
+          test -f .claude/skills/ml-model-builder/SKILL.md
+
+  powershell:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - name: irm | iex (personal)
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1 | iex
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.claude\skills\ml-model-builder\SKILL.md'))) { throw 'Not installed' }
+      - name: scriptblock -Project
+        run: |
+          $proj = Join-Path $env:RUNNER_TEMP "proj-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $proj -Force | Out-Null
+          Set-Location $proj
+          & ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Project
+          if (-not (Test-Path (Join-Path $proj '.claude\skills\ml-model-builder\SKILL.md'))) { throw 'Not installed' }

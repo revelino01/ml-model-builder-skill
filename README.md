@@ -64,23 +64,10 @@ curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/m
 curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash -s -- --project
 ```
 
-### While the repository is private
+### Options
 
-The one-line installs above only work once the repository is public, because raw GitHub files of a private repo need a sign-in. Until then, either install from a clone, or download with the GitHub CLI and pass a token:
-
-```bash
-# macOS / Linux
-export GITHUB_TOKEN="$(gh auth token)"
-gh api repos/revelino01/ml-model-builder-skill/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
-```
-
-```powershell
-# Windows
-$env:GITHUB_TOKEN = gh auth token
-& ([scriptblock]::Create((gh api repos/revelino01/ml-model-builder-skill/contents/install.ps1 -H "Accept: application/vnd.github.raw" | Out-String)))
-```
-
-Other options: `ML_SKILL_REF` (or `-Ref` in PowerShell) picks a branch or tag to download.
+- `ML_SKILL_REF` (or `-Ref` in PowerShell) picks a branch or tag to download in a one-line install.
+- If you fork this repo and keep the fork private, set `GITHUB_TOKEN` (or `$env:GITHUB_TOKEN`) to a token that can read it, and `ML_SKILL_REPO` to `owner/name`.
 
 ## Install on claude.ai
 
