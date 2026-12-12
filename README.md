@@ -1,6 +1,6 @@
 # ml-model-builder skill
 
-A [Claude Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) that turns a use case into a working model: runnable code, an honest evaluation against a baseline, and an exported model file.
+An [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) for Claude Code, claude.ai, Antigravity, Hermes Agent, Codex, OpenCode and Pi that turns a use case into a working model: runnable code, an honest evaluation against a baseline, and an exported model file.
 
 It always picks the **lightest kind of model that meets the goal** and says why:
 
@@ -14,14 +14,30 @@ Along the way it pins down the task, data, target hardware and success metric, b
 
 The skill itself is [`skills/ml-model-builder/SKILL.md`](skills/ml-model-builder/SKILL.md).
 
-## Install for Claude Code
+## Install for Claude Code and other agents
 
-The installer copies `skills/ml-model-builder` into your Claude Code skills folder:
+The installer copies `skills/ml-model-builder` into the skills folder of the agent you pick. Claude Code is the default. Every supported agent reads `SKILL.md` skills natively, so the same file is installed for all of them with no changes.
 
-- **Personal** (all projects): `~/.claude/skills/ml-model-builder` (on Windows, `%USERPROFILE%\.claude\skills\ml-model-builder`)
-- **Project** (current folder only, with `--project` / `-Project`): `./.claude/skills/ml-model-builder`
+| `--agent` / `-Agent` | Agent | Personal folder | Project folder (`--project` / `-Project`) |
+| --- | --- | --- | --- |
+| `claude` (default) | Claude Code | `~/.claude/skills` | `.claude/skills` |
+| `agy` (or `antigravity`) | Google Antigravity | `~/.gemini/config/skills` | `.agents/skills` |
+| `hermes` | Hermes Agent | `~/.hermes/skills` | `.agents/skills` |
+| `codex` | OpenAI Codex | `~/.agents/skills` | `.agents/skills` |
+| `opencode` | OpenCode | `~/.config/opencode/skills` | `.opencode/skills` |
+| `pi` | Pi coding agent | `~/.agents/skills` | `.agents/skills` |
+| `all` | Every agent above | | |
 
-If a copy is already there, it's replaced and the installer says so. Restart Claude Code (or start a new session) afterwards.
+On Windows, `~` is `%USERPROFILE%`. Pick several agents with a comma list, such as `--agent codex,pi`.
+
+Notes:
+
+- **Shared folders:** Codex and Pi both read `~/.agents/skills`, so they share one copy. In a project, Antigravity, Hermes Agent, Codex and Pi all read `.agents/skills`.
+- **OpenCode** also reads the Claude Code and `.agents` skill folders. When you install for OpenCode together with Claude Code, Codex or Pi, the installer doesn't make a separate OpenCode copy, so the skill isn't listed twice.
+- **Hermes Agent** only loads project skills after you trust the project: run `hermes skills trust` in it. On Windows, Hermes usually runs inside WSL, so run `install.sh` there.
+- `--list` / `-List` shows where the skill would go without installing anything.
+
+If a copy is already there, it's replaced and the installer says so. Restart the agent (or start a new session) afterwards.
 
 ### Windows (PowerShell)
 
@@ -30,20 +46,21 @@ From a clone:
 ```powershell
 git clone https://github.com/revelino01/ml-model-builder-skill.git
 cd ml-model-builder-skill
-powershell -ExecutionPolicy Bypass -File .\install.ps1            # personal
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Project   # current project
+powershell -ExecutionPolicy Bypass -File .\install.ps1                          # Claude Code, personal
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Agent codex             # another agent
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Agent all -Project      # every agent, current project
 ```
 
-One line, without cloning:
+One line, without cloning (Claude Code, personal):
 
 ```powershell
 irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1 | iex
 ```
 
-With options (for example, into the current project):
+One line with options (for example, Codex and Antigravity):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Project
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Agent codex,agy
 ```
 
 ### macOS / Linux
@@ -53,15 +70,16 @@ From a clone:
 ```bash
 git clone https://github.com/revelino01/ml-model-builder-skill.git
 cd ml-model-builder-skill
-./install.sh              # personal
-./install.sh --project    # current project
+./install.sh                          # Claude Code, personal
+./install.sh --agent codex            # another agent
+./install.sh --agent all --project    # every agent, current project
 ```
 
 One line, without cloning:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash
-curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash -s -- --project
+curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash -s -- --agent codex,agy
 ```
 
 ### Options
@@ -79,17 +97,21 @@ curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/m
 
 ## Uninstall
 
+Use the same `--agent` and `--project` options you installed with:
+
 ```bash
-./install.sh --uninstall              # personal copy
-./install.sh --uninstall --project    # copy in the current project
+./install.sh --uninstall                       # Claude Code, personal
+./install.sh --agent all --uninstall           # every agent, personal
+./install.sh --agent codex --project --uninstall
 ```
 
 ```powershell
-.\install.ps1 -Uninstall              # personal copy
-.\install.ps1 -Uninstall -Project     # copy in the current project
+.\install.ps1 -Uninstall                       # Claude Code, personal
+.\install.ps1 -Agent all -Uninstall            # every agent, personal
+.\install.ps1 -Agent codex -Project -Uninstall
 ```
 
-Or just delete the `ml-model-builder` folder from the skills folder. On claude.ai, remove it in **Settings > Capabilities > Skills**.
+Or delete the `ml-model-builder` folder from the agent's skills folder. On claude.ai, remove it in **Settings > Capabilities > Skills**.
 
 ## Releases
 

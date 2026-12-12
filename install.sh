@@ -1,69 +1,171 @@
 #!/usr/bin/env bash
-# Install the ml-model-builder skill for Claude Code (macOS / Linux).
+# Install the ml-model-builder skill for Claude Code and other agents (macOS / Linux).
 #
 # From a local clone:
-#   ./install.sh               # personal: ~/.claude/skills/ml-model-builder
-#   ./install.sh --project     # this project: ./.claude/skills/ml-model-builder
-#   ./install.sh --uninstall   # remove it (add --project for the project copy)
+#   ./install.sh                          # Claude Code, personal
+#   ./install.sh --agent codex            # another agent
+#   ./install.sh --agent codex,pi         # several agents
+#   ./install.sh --agent all              # every supported agent
+#   ./install.sh --project                # current project instead of personal
+#   ./install.sh --uninstall              # remove it (same --agent / --project)
 #
 # Remote (no clone):
 #   curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash
-#   curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash -s -- --project
-#
-# While the repository is private, set GITHUB_TOKEN to a token that can read it.
+#   curl -fsSL https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.sh | bash -s -- --agent codex --project
 
 set -euo pipefail
 
 SKILL_NAME="ml-model-builder"
 REPO="${ML_SKILL_REPO:-revelino01/ml-model-builder-skill}"
 REF="${ML_SKILL_REF:-main}"
-
-scope="personal"
-action="install"
+SUPPORTED="claude agy hermes codex opencode pi"
 
 usage() {
   cat <<EOF
-Usage: install.sh [--project] [--uninstall] [--help]
+Usage: install.sh [--agent NAME[,NAME...]] [--project] [--uninstall] [--list] [--help]
 
-  --project    Install into ./.claude/skills of the current directory
-               instead of ~/.claude/skills.
-  --uninstall  Remove the skill instead of installing it.
-  --help       Show this help.
+  --agent, -a   Which agent to install for (default: claude). One of:
+                  claude    Claude Code
+                  agy       Google Antigravity (alias: antigravity)
+                  hermes    Hermes Agent
+                  codex     OpenAI Codex
+                  opencode  OpenCode
+                  pi        Pi coding agent
+                  all       every agent above
+                Separate several with commas, or repeat the option.
+  --project     Install into the current folder's project skills folder
+                instead of your personal one.
+  --uninstall   Remove the skill instead of installing it.
+  --list        Show where the skill would go, then exit.
+  --help        Show this help.
 
 Environment:
-  GITHUB_TOKEN    Token for downloading while the repository is private.
   ML_SKILL_REF    Branch or tag to download in remote mode (default: main).
+  GITHUB_TOKEN    Token for downloading from a private fork.
 EOF
+}
+
+scope="personal"
+action="install"
+list_only=0
+requested=""
+
+add_agents() {
+  local a
+  for a in $(printf '%s' "$1" | tr ',' ' '); do
+    a="$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')"
+    case "$a" in
+      antigravity) a="agy" ;;
+      claude-code) a="claude" ;;
+    esac
+    requested="$requested $a"
+  done
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --agent|-a)
+      [ $# -ge 2 ] || { echo "--agent needs a value." >&2; exit 2; }
+      add_agents "$2"; shift ;;
+    --agent=*) add_agents "${1#--agent=}" ;;
     --project|-p) scope="project" ;;
     --uninstall|-u) action="uninstall" ;;
+    --list) list_only=1 ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
+[ -n "$requested" ] || requested="claude"
 
-if [ "$scope" = "project" ]; then
-  skills_dir="$(pwd)/.claude/skills"
-else
-  if [ -z "${HOME:-}" ]; then
-    echo "HOME is not set, so the personal skills folder can't be found." >&2
-    exit 1
+# Expand "all", check names, drop repeats.
+agents=""
+has() { case " $agents " in *" $1 "*) return 0 ;; esac; return 1; }
+for a in $requested; do
+  if [ "$a" = "all" ]; then
+    for s in $SUPPORTED; do has "$s" || agents="$agents $s"; done
+    continue
   fi
-  skills_dir="$HOME/.claude/skills"
+  case " $SUPPORTED " in
+    *" $a "*) ;;
+    *) echo "Unknown agent: $a (choose from: $SUPPORTED, all)" >&2; exit 2 ;;
+  esac
+  has "$a" || agents="$agents $a"
+done
+agents="${agents# }"
+
+if [ "$scope" = "personal" ] && [ -z "${HOME:-}" ]; then
+  echo "HOME is not set, so the personal skills folder can't be found." >&2
+  exit 1
 fi
-dest="$skills_dir/$SKILL_NAME"
+
+# Where each agent loads skills from (the folder that holds <skill>/SKILL.md).
+skills_dir_for() {
+  if [ "$scope" = "project" ]; then
+    case "$1" in
+      claude)   echo "$PWD/.claude/skills" ;;
+      agy)      echo "$PWD/.agents/skills" ;;
+      hermes)   echo "$PWD/.agents/skills" ;;
+      codex)    echo "$PWD/.agents/skills" ;;
+      opencode) echo "$PWD/.opencode/skills" ;;
+      pi)       echo "$PWD/.agents/skills" ;;
+    esac
+  else
+    case "$1" in
+      claude)   echo "$HOME/.claude/skills" ;;
+      agy)      echo "$HOME/.gemini/config/skills" ;;
+      hermes)   echo "$HOME/.hermes/skills" ;;
+      codex)    echo "$HOME/.agents/skills" ;;
+      opencode) echo "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills" ;;
+      pi)       echo "$HOME/.agents/skills" ;;
+    esac
+  fi
+}
+
+label_for() {
+  case "$1" in
+    claude) echo "Claude Code" ;; agy) echo "Antigravity" ;; hermes) echo "Hermes Agent" ;;
+    codex) echo "Codex" ;; opencode) echo "OpenCode" ;; pi) echo "Pi" ;;
+  esac
+}
+
+# One copy per folder; agents that share a folder share the copy.
+dirs=()
+labels=()
+add_target() {
+  local i
+  for i in "${!dirs[@]}"; do
+    if [ "${dirs[$i]}" = "$1" ]; then labels[$i]="${labels[$i]}, $2"; return; fi
+  done
+  dirs+=("$1"); labels+=("$2")
+}
+
+for a in $agents; do
+  # OpenCode also reads the Claude Code and .agents skill folders. If one of
+  # those is already a target, a second copy would make the skill appear twice.
+  if [ "$a" = "opencode" ] && [ "$action" = "install" ]; then
+    if has claude; then add_target "$(skills_dir_for claude)" "OpenCode"; continue; fi
+    if has codex;  then add_target "$(skills_dir_for codex)" "OpenCode"; continue; fi
+    if has pi;     then add_target "$(skills_dir_for pi)" "OpenCode"; continue; fi
+  fi
+  add_target "$(skills_dir_for "$a")" "$(label_for "$a")"
+done
+
+if [ $list_only -eq 1 ]; then
+  for i in "${!dirs[@]}"; do echo "${labels[$i]}: ${dirs[$i]}/$SKILL_NAME"; done
+  exit 0
+fi
 
 if [ "$action" = "uninstall" ]; then
-  if [ -d "$dest" ]; then
-    rm -rf -- "$dest"
-    echo "Removed $dest"
-  else
-    echo "Nothing to remove: $dest does not exist."
-  fi
+  for i in "${!dirs[@]}"; do
+    dest="${dirs[$i]}/$SKILL_NAME"
+    if [ -d "$dest" ]; then
+      rm -rf -- "$dest"
+      echo "Removed for ${labels[$i]}: $dest"
+    else
+      echo "Nothing to remove for ${labels[$i]}: $dest does not exist."
+    fi
+  done
   exit 0
 fi
 
@@ -107,17 +209,23 @@ if [ -z "$src" ]; then
   fi
 fi
 
-mkdir -p "$skills_dir"
-# Stage next to the destination, then swap, so a failed copy never leaves half a skill.
-stage="$skills_dir/.$SKILL_NAME.installing.$$"
-rm -rf -- "$stage"
-cp -R "$src" "$stage"
+for i in "${!dirs[@]}"; do
+  skills_dir="${dirs[$i]}"
+  dest="$skills_dir/$SKILL_NAME"
+  mkdir -p "$skills_dir"
+  # Stage next to the destination, then swap, so a failed copy never leaves half a skill.
+  stage="$skills_dir/.$SKILL_NAME.installing.$$"
+  rm -rf -- "$stage"
+  cp -R "$src" "$stage"
+  if [ -e "$dest" ]; then
+    echo "An existing copy was found at $dest and is being replaced."
+    rm -rf -- "$dest"
+  fi
+  mv "$stage" "$dest"
+  echo "Installed for ${labels[$i]}: $dest"
+done
 
-if [ -e "$dest" ]; then
-  echo "An existing copy was found at $dest and is being replaced."
-  rm -rf -- "$dest"
+if [ "$scope" = "project" ] && has hermes; then
+  echo "Hermes Agent loads project skills only after you trust the project: run 'hermes skills trust' in it."
 fi
-mv "$stage" "$dest"
-
-echo "Installed $SKILL_NAME to $dest"
-echo "Restart Claude Code (or start a new session) to pick it up."
+echo "Restart your agent (or start a new session) to pick it up."

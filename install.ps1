@@ -1,35 +1,45 @@
 <#
 .SYNOPSIS
-  Install the ml-model-builder skill for Claude Code (Windows, or PowerShell anywhere).
+  Install the ml-model-builder skill for Claude Code and other agents (Windows, or PowerShell anywhere).
 
 .DESCRIPTION
   From a local clone:
-    .\install.ps1               # personal: %USERPROFILE%\.claude\skills\ml-model-builder
-    .\install.ps1 -Project      # this project: .\.claude\skills\ml-model-builder
-    .\install.ps1 -Uninstall    # remove it (add -Project for the project copy)
+    .\install.ps1                         # Claude Code, personal
+    .\install.ps1 -Agent codex            # another agent
+    .\install.ps1 -Agent codex,pi         # several agents
+    .\install.ps1 -Agent all              # every supported agent
+    .\install.ps1 -Project                # current project instead of personal
+    .\install.ps1 -Uninstall              # remove it (same -Agent / -Project)
 
   If scripts are blocked, run:
     powershell -ExecutionPolicy Bypass -File .\install.ps1
 
   Remote (no clone):
     irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1 | iex
-    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Project
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/revelino01/ml-model-builder-skill/main/install.ps1))) -Agent codex -Project
 
-  While the repository is private, set $env:GITHUB_TOKEN to a token that can read it.
+.PARAMETER Agent
+  Which agent(s) to install for (default: claude): claude, agy (or antigravity), hermes, codex,
+  opencode, pi, or all. Give several as a comma-separated list.
 
 .PARAMETER Project
-  Install into .\.claude\skills of the current folder instead of the personal skills folder.
+  Install into the current folder's project skills folder instead of your personal one.
 
 .PARAMETER Uninstall
   Remove the skill instead of installing it.
+
+.PARAMETER List
+  Show where the skill would go, then exit.
 
 .PARAMETER Ref
   Branch or tag to download in remote mode (default: main).
 #>
 [CmdletBinding()]
 param(
+    [string[]]$Agent = @('claude'),
     [switch]$Project,
     [switch]$Uninstall,
+    [switch]$List,
     [string]$Ref = 'main'
 )
 
@@ -40,34 +50,113 @@ $Repo = 'revelino01/ml-model-builder-skill'
 if ($env:ML_SKILL_REPO) { $Repo = $env:ML_SKILL_REPO }
 if ($env:ML_SKILL_REF -and -not $PSBoundParameters.ContainsKey('Ref')) { $Ref = $env:ML_SKILL_REF }
 
-if ($Project) {
-    $SkillsDir = Join-Path (Get-Location).Path (Join-Path '.claude' 'skills')
-} else {
-    $UserHome = $env:USERPROFILE
-    if (-not $UserHome) { $UserHome = $HOME }
-    if (-not $UserHome) { throw 'Could not find your home folder (USERPROFILE / HOME is not set).' }
-    $SkillsDir = Join-Path $UserHome (Join-Path '.claude' 'skills')
+$Supported = @('claude', 'agy', 'hermes', 'codex', 'opencode', 'pi')
+$Labels = @{
+    claude = 'Claude Code'; agy = 'Antigravity'; hermes = 'Hermes Agent'
+    codex = 'Codex'; opencode = 'OpenCode'; pi = 'Pi'
 }
-$Dest = Join-Path $SkillsDir $SkillName
+
+# Expand "all", accept aliases and comma lists, check names, drop repeats.
+$Agents = New-Object System.Collections.Generic.List[string]
+foreach ($item in $Agent) {
+    foreach ($raw in ($item -split ',')) {
+        $a = $raw.Trim().ToLowerInvariant()
+        if (-not $a) { continue }
+        if ($a -eq 'antigravity') { $a = 'agy' }
+        if ($a -eq 'claude-code') { $a = 'claude' }
+        if ($a -eq 'all') {
+            foreach ($s in $Supported) { if (-not $Agents.Contains($s)) { $Agents.Add($s) } }
+            continue
+        }
+        if ($Supported -notcontains $a) { throw "Unknown agent: $a (choose from: $($Supported -join ', '), all)" }
+        if (-not $Agents.Contains($a)) { $Agents.Add($a) }
+    }
+}
+if ($Agents.Count -eq 0) { $Agents.Add('claude') }
+
+$UserHome = $env:USERPROFILE
+if (-not $UserHome) { $UserHome = $HOME }
+if (-not $Project -and -not $UserHome) { throw 'Could not find your home folder (USERPROFILE / HOME is not set).' }
+$ConfigHome = $env:XDG_CONFIG_HOME
+if (-not $ConfigHome) { $ConfigHome = Join-Path $UserHome '.config' }
+
+function Join-Parts([string]$Base, [string[]]$Parts) {
+    $p = $Base
+    foreach ($x in $Parts) { $p = Join-Path $p $x }
+    return $p
+}
+
+# Where each agent loads skills from (the folder that holds <skill>\SKILL.md).
+function Get-SkillsDir([string]$Name) {
+    if ($Project) {
+        $root = (Get-Location).Path
+        switch ($Name) {
+            'claude'   { return Join-Parts $root @('.claude', 'skills') }
+            'agy'      { return Join-Parts $root @('.agents', 'skills') }
+            'hermes'   { return Join-Parts $root @('.agents', 'skills') }
+            'codex'    { return Join-Parts $root @('.agents', 'skills') }
+            'opencode' { return Join-Parts $root @('.opencode', 'skills') }
+            'pi'       { return Join-Parts $root @('.agents', 'skills') }
+        }
+    } else {
+        switch ($Name) {
+            'claude'   { return Join-Parts $UserHome @('.claude', 'skills') }
+            'agy'      { return Join-Parts $UserHome @('.gemini', 'config', 'skills') }
+            'hermes'   { return Join-Parts $UserHome @('.hermes', 'skills') }
+            'codex'    { return Join-Parts $UserHome @('.agents', 'skills') }
+            'opencode' { return Join-Parts $ConfigHome @('opencode', 'skills') }
+            'pi'       { return Join-Parts $UserHome @('.agents', 'skills') }
+        }
+    }
+}
+
+# One copy per folder; agents that share a folder share the copy.
+$Targets = New-Object System.Collections.ArrayList
+function Add-Target([string]$Dir, [string]$Label) {
+    foreach ($t in $Targets) {
+        if ($t.Dir -eq $Dir) { $t.Label = "$($t.Label), $Label"; return }
+    }
+    [void]$Targets.Add([pscustomobject]@{ Dir = $Dir; Label = $Label })
+}
+
+foreach ($a in $Agents) {
+    # OpenCode also reads the Claude Code and .agents skill folders. If one of
+    # those is already a target, a second copy would make the skill appear twice.
+    if ($a -eq 'opencode' -and -not $Uninstall) {
+        $shared = $null
+        foreach ($s in @('claude', 'codex', 'pi')) { if (-not $shared -and $Agents.Contains($s)) { $shared = $s } }
+        if ($shared) { Add-Target (Get-SkillsDir $shared) 'OpenCode'; continue }
+    }
+    Add-Target (Get-SkillsDir $a) $Labels[$a]
+}
+
+if ($List) {
+    foreach ($t in $Targets) { Write-Host "$($t.Label): $(Join-Path $t.Dir $SkillName)" }
+    return
+}
 
 if ($Uninstall) {
-    if (Test-Path -LiteralPath $Dest) {
-        Remove-Item -LiteralPath $Dest -Recurse -Force
-        Write-Host "Removed $Dest"
-    } else {
-        Write-Host "Nothing to remove: $Dest does not exist."
+    foreach ($t in $Targets) {
+        $dest = Join-Path $t.Dir $SkillName
+        if (Test-Path -LiteralPath $dest) {
+            Remove-Item -LiteralPath $dest -Recurse -Force
+            Write-Host "Removed for $($t.Label): $dest"
+        } else {
+            Write-Host "Nothing to remove for $($t.Label): $dest does not exist."
+        }
     }
     return
 }
 
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("ml-skill-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
+$Stage = $null
 
 try {
     # Find the skill folder: next to this script if run from a clone, else download.
     $Src = $null
     if ($PSScriptRoot) {
-        $Local = Join-Path $PSScriptRoot (Join-Path 'skills' $SkillName)
+        $Local = Join-Parts $PSScriptRoot @('skills', $SkillName)
         if (Test-Path -LiteralPath (Join-Path $Local 'SKILL.md')) {
             $Src = $Local
             Write-Host "Installing from local copy: $Src"
@@ -100,26 +189,33 @@ try {
         $Extract = Join-Path $Tmp 'src'
         Expand-Archive -LiteralPath $Zip -DestinationPath $Extract -Force
         $Found = Get-ChildItem -LiteralPath $Extract -Directory | ForEach-Object {
-            Join-Path $_.FullName (Join-Path 'skills' $SkillName)
+            Join-Parts $_.FullName @('skills', $SkillName)
         } | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'SKILL.md') } | Select-Object -First 1
         if (-not $Found) { throw "The download doesn't contain skills/$SkillName/SKILL.md." }
         $Src = $Found
     }
 
-    New-Item -ItemType Directory -Path $SkillsDir -Force | Out-Null
+    foreach ($t in $Targets) {
+        $dest = Join-Path $t.Dir $SkillName
+        New-Item -ItemType Directory -Path $t.Dir -Force | Out-Null
 
-    # Stage next to the destination, then swap, so a failed copy never leaves half a skill.
-    $Stage = Join-Path $SkillsDir (".$SkillName.installing." + [guid]::NewGuid().ToString('N'))
-    Copy-Item -LiteralPath $Src -Destination $Stage -Recurse
+        # Stage next to the destination, then swap, so a failed copy never leaves half a skill.
+        $Stage = Join-Path $t.Dir (".$SkillName.installing." + [guid]::NewGuid().ToString('N'))
+        Copy-Item -LiteralPath $Src -Destination $Stage -Recurse
 
-    if (Test-Path -LiteralPath $Dest) {
-        Write-Host "An existing copy was found at $Dest and is being replaced."
-        Remove-Item -LiteralPath $Dest -Recurse -Force
+        if (Test-Path -LiteralPath $dest) {
+            Write-Host "An existing copy was found at $dest and is being replaced."
+            Remove-Item -LiteralPath $dest -Recurse -Force
+        }
+        Move-Item -LiteralPath $Stage -Destination $dest
+        $Stage = $null
+        Write-Host "Installed for $($t.Label): $dest"
     }
-    Move-Item -LiteralPath $Stage -Destination $Dest
 
-    Write-Host "Installed $SkillName to $Dest"
-    Write-Host 'Restart Claude Code (or start a new session) to pick it up.'
+    if ($Project -and $Agents.Contains('hermes')) {
+        Write-Host "Hermes Agent loads project skills only after you trust the project: run 'hermes skills trust' in it."
+    }
+    Write-Host 'Restart your agent (or start a new session) to pick it up.'
 }
 finally {
     if ($Stage -and (Test-Path -LiteralPath $Stage)) { Remove-Item -LiteralPath $Stage -Recurse -Force }

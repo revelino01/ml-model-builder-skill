@@ -29,6 +29,25 @@ jobs:
           ./install.sh | grep -q "being replaced"
           ./install.sh --uninstall
           test ! -e "$HOME/.claude/skills/ml-model-builder"
+      - name: Every agent, personal and project
+        run: |
+          export HOME="$(mktemp -d)"; unset XDG_CONFIG_HOME
+          repo="$PWD"
+          ./install.sh --agent all
+          for d in .claude/skills .gemini/config/skills .hermes/skills .agents/skills; do
+            cmp skills/ml-model-builder/SKILL.md "$HOME/$d/ml-model-builder/SKILL.md"
+          done
+          ./install.sh --agent opencode
+          cmp skills/ml-model-builder/SKILL.md "$HOME/.config/opencode/skills/ml-model-builder/SKILL.md"
+          ./install.sh --agent all --uninstall
+          test -z "$(find "$HOME" -name SKILL.md)"
+          proj="$(mktemp -d)"; cd "$proj"
+          "$repo/install.sh" --agent codex,opencode,hermes --project
+          test -f .agents/skills/ml-model-builder/SKILL.md
+          test -f .opencode/skills/ml-model-builder/SKILL.md
+          "$repo/install.sh" --agent codex,opencode,hermes --project --uninstall
+          test -z "$(find . -name SKILL.md)"
+          if "$repo/install.sh" --agent nope 2>/dev/null; then echo "bad agent accepted"; exit 1; fi
       - name: Remote install (piped, as curl | bash would) into a project
         run: |
           repo="$PWD"; proj="$(mktemp -d)"; cd "$proj"
@@ -61,6 +80,39 @@ jobs:
           if ($out -notmatch 'being replaced') { throw 'No overwrite message' }
           .\install.ps1 -Uninstall
           if (Test-Path (Split-Path $dest)) { throw 'Uninstall left the folder' }
+      - name: Every agent, personal and project
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-all-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          $want = (Get-FileHash .\skills\ml-model-builder\SKILL.md).Hash
+          .\install.ps1 -Agent all
+          foreach ($d in '.claude\skills', '.gemini\config\skills', '.hermes\skills', '.agents\skills') {
+            if ((Get-FileHash (Join-Path $env:USERPROFILE "$d\ml-model-builder\SKILL.md")).Hash -ne $want) { throw "Wrong copy in $d" }
+          }
+          .\install.ps1 -Agent opencode
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.config\opencode\skills\ml-model-builder\SKILL.md'))) { throw 'OpenCode copy missing' }
+          .\install.ps1 -Agent all -Uninstall
+          if (Get-ChildItem $env:USERPROFILE -Recurse -Filter SKILL.md) { throw 'Uninstall left copies' }
+          $repo = (Get-Location).Path
+          $proj = Join-Path $env:RUNNER_TEMP "proj-all-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $proj -Force | Out-Null
+          Set-Location $proj
+          & (Join-Path $repo 'install.ps1') -Agent codex,opencode,hermes -Project
+          if (-not (Test-Path '.agents\skills\ml-model-builder\SKILL.md')) { throw 'Missing .agents copy' }
+          if (-not (Test-Path '.opencode\skills\ml-model-builder\SKILL.md')) { throw 'Missing .opencode copy' }
+          & (Join-Path $repo 'install.ps1') -Agent codex,opencode,hermes -Project -Uninstall
+          if (Get-ChildItem . -Recurse -Filter SKILL.md) { throw 'Uninstall left copies' }
+          $failed = $false
+          try { & (Join-Path $repo 'install.ps1') -Agent nope } catch { $failed = $true }
+          if (-not $failed) { throw 'Bad agent accepted' }
+      - name: Comma list through powershell -File
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-file-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Agent codex,agy
+          if ($LASTEXITCODE -ne 0) { throw "exit $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.agents\skills\ml-model-builder\SKILL.md'))) { throw 'Codex copy missing' }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.gemini\config\skills\ml-model-builder\SKILL.md'))) { throw 'Antigravity copy missing' }
       - name: Remote install (scriptblock) into a project
         run: |
           $repo = (Get-Location).Path
