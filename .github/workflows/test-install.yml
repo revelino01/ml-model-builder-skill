@@ -1,0 +1,79 @@
+name: Test install scripts
+
+on:
+  push:
+    paths:
+      - 'install.sh'
+      - 'install.ps1'
+      - 'skills/**'
+      - '.github/workflows/test-install.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bash:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ML_SKILL_REPO: ${{ github.repository }}
+      ML_SKILL_REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Local install, reinstall, uninstall
+        run: |
+          export HOME="$(mktemp -d)"
+          ./install.sh
+          cmp skills/ml-model-builder/SKILL.md "$HOME/.claude/skills/ml-model-builder/SKILL.md"
+          ./install.sh | grep -q "being replaced"
+          ./install.sh --uninstall
+          test ! -e "$HOME/.claude/skills/ml-model-builder"
+      - name: Remote install (piped, as curl | bash would) into a project
+        run: |
+          repo="$PWD"; proj="$(mktemp -d)"; cd "$proj"
+          cat "$repo/install.sh" | bash -s -- --project
+          cmp "$repo/skills/ml-model-builder/SKILL.md" .claude/skills/ml-model-builder/SKILL.md
+
+  powershell:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ML_SKILL_REPO: ${{ github.repository }}
+      ML_SKILL_REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Local install, reinstall, uninstall
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          $dest = Join-Path $env:USERPROFILE '.claude\skills\ml-model-builder\SKILL.md'
+          .\install.ps1
+          if ((Get-FileHash $dest).Hash -ne (Get-FileHash .\skills\ml-model-builder\SKILL.md).Hash) { throw 'SKILL.md differs' }
+          $out = .\install.ps1 6>&1 | Out-String
+          if ($out -notmatch 'being replaced') { throw 'No overwrite message' }
+          .\install.ps1 -Uninstall
+          if (Test-Path (Split-Path $dest)) { throw 'Uninstall left the folder' }
+      - name: Remote install (scriptblock) into a project
+        run: |
+          $repo = (Get-Location).Path
+          $proj = Join-Path $env:RUNNER_TEMP "proj-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $proj -Force | Out-Null
+          Set-Location $proj
+          & ([scriptblock]::Create((Get-Content -Raw (Join-Path $repo 'install.ps1')))) -Project
+          $got = Join-Path $proj '.claude\skills\ml-model-builder\SKILL.md'
+          if ((Get-FileHash $got).Hash -ne (Get-FileHash (Join-Path $repo 'skills\ml-model-builder\SKILL.md')).Hash) { throw 'SKILL.md differs' }
+      - name: Remote install (iex) to personal folder
+        run: |
+          $repo = (Get-Location).Path
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-iex-${{ matrix.shell }}"
+          New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+          Set-Location $env:RUNNER_TEMP
+          Get-Content -Raw (Join-Path $repo 'install.ps1') | Invoke-Expression
+          if (-not (Test-Path (Join-Path $env:USERPROFILE '.claude\skills\ml-model-builder\SKILL.md'))) { throw 'Not installed' }
