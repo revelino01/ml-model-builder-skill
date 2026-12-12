@@ -33,7 +33,7 @@ On Windows, `~` is `%USERPROFILE%`. Pick several agents with a comma list, such 
 Notes:
 
 - **Shared folders:** Codex and Pi both read `~/.agents/skills`, so they share one copy. In a project, Antigravity, Hermes Agent, Codex and Pi all read `.agents/skills`.
-- **OpenCode** also reads the Claude Code and `.agents` skill folders. When you install for OpenCode together with Claude Code, Codex or Pi, the installer doesn't make a separate OpenCode copy, so the skill isn't listed twice.
+- **OpenCode** also reads the Claude Code and `.agents` skill folders. When you install for OpenCode together with an agent that uses one of those folders, the installer doesn't make a separate OpenCode copy, so the skill isn't listed twice.
 - **Hermes Agent** only loads project skills after you trust the project: run `hermes skills trust` in it. On Windows, Hermes usually runs inside WSL, so run `install.sh` there.
 - `--list` / `-List` shows where the skill would go without installing anything.
 

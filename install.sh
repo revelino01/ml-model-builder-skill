@@ -144,9 +144,13 @@ for a in $agents; do
   # OpenCode also reads the Claude Code and .agents skill folders. If one of
   # those is already a target, a second copy would make the skill appear twice.
   if [ "$a" = "opencode" ] && [ "$action" = "install" ]; then
-    if has claude; then add_target "$(skills_dir_for claude)" "OpenCode"; continue; fi
-    if has codex;  then add_target "$(skills_dir_for codex)" "OpenCode"; continue; fi
-    if has pi;     then add_target "$(skills_dir_for pi)" "OpenCode"; continue; fi
+    shared=""
+    for o in $agents; do
+      [ "$o" = "opencode" ] && continue
+      d="$(skills_dir_for "$o")"
+      if [ "$d" = "$(skills_dir_for claude)" ] || [ "$d" = "$(skills_dir_for codex)" ]; then shared="$d"; break; fi
+    done
+    if [ -n "$shared" ]; then add_target "$shared" "OpenCode"; continue; fi
   fi
   add_target "$(skills_dir_for "$a")" "$(label_for "$a")"
 done

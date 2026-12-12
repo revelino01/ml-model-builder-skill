@@ -124,8 +124,13 @@ foreach ($a in $Agents) {
     # those is already a target, a second copy would make the skill appear twice.
     if ($a -eq 'opencode' -and -not $Uninstall) {
         $shared = $null
-        foreach ($s in @('claude', 'codex', 'pi')) { if (-not $shared -and $Agents.Contains($s)) { $shared = $s } }
-        if ($shared) { Add-Target (Get-SkillsDir $shared) 'OpenCode'; continue }
+        $readable = @((Get-SkillsDir 'claude'), (Get-SkillsDir 'codex'))
+        foreach ($o in $Agents) {
+            if ($o -eq 'opencode' -or $shared) { continue }
+            $d = Get-SkillsDir $o
+            if ($readable -contains $d) { $shared = $d }
+        }
+        if ($shared) { Add-Target $shared 'OpenCode'; continue }
     }
     Add-Target (Get-SkillsDir $a) $Labels[$a]
 }
